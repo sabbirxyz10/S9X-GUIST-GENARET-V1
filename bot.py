@@ -143,10 +143,9 @@ _FIELD_102_BYTES = bytes.fromhex("4a521717585a5f0848530e170e58110d173a5d0508545c
 DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
 _FILE_LOCK = threading.Lock()
 
-# For FAST parallel generation - no global cooldown blocking
 _REG_LOCK = threading.Lock()
 _LAST_REG_AT = 0.0
-_REG_MIN_GAP = 0.0  # no throttling - go parallel
+_REG_MIN_GAP = 0.0
 _REG_COOLDOWN_UNTIL = 0.0
 
 # ==================== PRINT LOCK ====================
@@ -158,12 +157,10 @@ def safe_print(*args, **kwargs):
         print(*args, **kwargs)
 
 
-# ==================== WIDTH HELPERS (for perfect alignment) ====================
+# ==================== WIDTH HELPERS ====================
 def _char_width(ch: str) -> int:
-    """Display width of a single char (handles emoji, symbols, CJK)."""
     if not ch:
         return 0
-    # emoji / variation selectors / zero-width
     code = ord(ch)
     if code == 0xFE0F or code == 0xFE0E or code == 0x200D:
         return 0
@@ -179,12 +176,10 @@ def _char_width(ch: str) -> int:
 
 
 def disp_width(s: str) -> int:
-    """Total display width of a string."""
     return sum(_char_width(c) for c in s)
 
 
 def pad_to(s: str, width: int) -> str:
-    """Pad right so visible width == `width` (never truncate)."""
     w = disp_width(s)
     if w >= width:
         return s
@@ -534,7 +529,6 @@ class GarenaClient:
         return hdrs
 
     def register_account(self, password: str, gop_url: str, app_version: str, retries: int = 3, status_cb=None) -> Optional[int]:
-        """No global throttle — pure parallel. Retry fast on 429."""
         url = Config.URL_GUEST_REGISTER
         body = {"app_id": Config.APP_ID, "client_type": 2, "password": password, "source": 2}
         data_str = json.dumps(body, separators=(",", ":"))
@@ -737,7 +731,6 @@ class GarenaClient:
 
 # ==================== SAVE RECORDS (Vercel-safe) ====================
 def _save_account_record(data: Dict[str, Any], output_filename: Optional[str] = None) -> None:
-    """Save account JSON. Silently skips on read-only filesystem (Vercel serverless)."""
     try:
         _ensure_account_dir()
         filename = output_filename or Config.ACCOUNTS_FILE
@@ -763,12 +756,10 @@ def _save_account_record(data: Dict[str, Any], output_filename: Optional[str] = 
             except Exception:
                 pass
     except Exception:
-        # Vercel / serverless — read-only FS. Silently skip.
         pass
 
 
 def _save_account_txt(uid: str, password: str) -> None:
-    """Save uid:password line. Silently skips on read-only filesystem (Vercel serverless)."""
     try:
         _ensure_account_dir()
         line = f"{uid}:{password}"
@@ -787,7 +778,6 @@ def _save_account_txt(uid: str, password: str) -> None:
             except Exception:
                 pass
     except Exception:
-        # Vercel / serverless — read-only FS. Silently skip.
         pass
 
 
@@ -921,11 +911,6 @@ class AccountGenerator:
     def generate_batch(cls, count: int = 4, region: str = "BD", prefix: str = "ANAMUL",
                        active_mode: bool = True, callback=None, account_callback=None,
                        max_workers: int = 50) -> List[Dict[str, Any]]:
-        """
-        PARALLEL fast generation (default 50 workers).
-        account_callback(acc_dict, done, target): called on each SUCCESS.
-        No failure messages.
-        """
         results: List[Dict[str, Any]] = []
         cb_lock = threading.Lock()
         done_counter = {"done": 0}
@@ -933,7 +918,6 @@ class AccountGenerator:
         def _worker(idx: int) -> Optional[Dict[str, Any]]:
             acc = cls.create_one(region=region, prefix=prefix, active_mode=active_mode)
             if not acc:
-                # silent retry
                 acc = cls.create_one(region=region, prefix=prefix, active_mode=active_mode)
             if acc:
                 with cb_lock:
@@ -961,11 +945,10 @@ class AccountGenerator:
 
 
 # ==================== UI HELPERS ====================
-LINE_W = 37  # inner width (between the two │ chars)
+LINE_W = 37
 
 
 def _box_line(inner: str, border: str) -> str:
-    """Build a box line with perfect visible-width padding."""
     inner_w = disp_width(inner)
     pad = max(0, LINE_W - inner_w)
     return f"{border}│{C.RESET} {inner}{' ' * pad} {border}│{C.RESET}"
@@ -992,7 +975,6 @@ def print_input_box(title: str, hint: str, color: str = C.BRIGHT_CYAN):
 
 
 def print_account_box(idx: int, acc: Dict[str, Any], done: int, target: int, color: str):
-    """Success box — perfectly aligned."""
     border = f"{color}{C.BOLD}"
     name = acc.get("Account_name", acc.get("name", "?"))
     region = acc.get("region", "?")
@@ -1019,13 +1001,11 @@ def print_account_box(idx: int, acc: Dict[str, Any], done: int, target: int, col
 if __name__ == "__main__":
     os.system("cls" if os.name == "nt" else "clear")
 
-    # 1) STEP 01 — Count
     print_input_box("  STEP 01 : HOW MANY ACCOUNT?", f"▸ Enter count  {C.DIM}(Default: 9999){C.RESET}")
     cnt_in = input(f"{C.BRIGHT_MAGENTA}{C.BOLD}  ▸ COUNT [9999]: {C.RESET}").strip()
     count = int(cnt_in) if cnt_in.isdigit() and int(cnt_in) > 0 else 9999
     safe_print()
 
-    # 2) STEP 02 — Region
     print_region_menu()
     safe_print()
     reg_in = input(f"{C.BRIGHT_MAGENTA}{C.BOLD}  ▸ Region number (Default: BD){C.RESET}").strip()
@@ -1036,13 +1016,11 @@ if __name__ == "__main__":
         region = reg_in.upper() if reg_in.upper() in REGION_LIST else "BD"
     safe_print()
 
-    # 3) STEP 03 — Name prefix
     print_input_box("  STEP 03 : ACCOUNT NAME PREFIX?", f"▸ Enter prefix  {C.DIM}(Default: ANAMUL){C.RESET}")
     pfx_in = input(f"{C.BRIGHT_MAGENTA}{C.BOLD}  ▸ PREFIX [ANAMUL]: {C.RESET}").strip()
     prefix = pfx_in if pfx_in else "ANAMUL"
     safe_print()
 
-    # 4) CONFIRM summary
     safe_print(f"{C.BRIGHT_YELLOW}{C.BOLD}  {'─' * 50}{C.RESET}")
     safe_print(f"{C.BRIGHT_GREEN}{C.BOLD}  ♻️ Count   : {C.BRIGHT_WHITE}{count}{C.RESET}")
     safe_print(f"{C.BRIGHT_GREEN}{C.BOLD}  ✅ Region  : {C.BRIGHT_WHITE}{region}{C.RESET}")
@@ -1050,7 +1028,6 @@ if __name__ == "__main__":
     safe_print(f"{C.BRIGHT_YELLOW}{C.BOLD}  {'─' * 50}{C.RESET}")
     safe_print()
 
-    # 5) Generate — parallel 50 workers, only success boxes shown
     box_colors = [C.BRIGHT_CYAN, C.BRIGHT_GREEN, C.BRIGHT_YELLOW, C.BRIGHT_MAGENTA,
                   C.BRIGHT_BLUE, C.BRIGHT_RED, C.CYAN, C.GREEN, C.YELLOW, C.MAGENTA]
     acc_idx_holder = {"n": 0}
@@ -1066,7 +1043,6 @@ if __name__ == "__main__":
         max_workers=50,
     )
 
-    # 6) Final summary
     safe_print()
     safe_print(f"{C.BRIGHT_YELLOW}{C.BOLD}  {'─' * 50}{C.RESET}")
     safe_print(f"{C.BRIGHT_GREEN}{C.BOLD}  ✅ Completed! {C.BRIGHT_WHITE}{len(res)}/{count}{C.RESET}")
