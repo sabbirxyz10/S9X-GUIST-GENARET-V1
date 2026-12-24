@@ -1,13 +1,18 @@
 {
   "version": 2,
-  "rewrites": [
-    {
-      "source": "/",
-      "destination": "/api/index"
+  "functions": {
+    "api/index.py": {
+      "memory": 1024,
+      "maxDuration": 30
     },
-    {
-      "source": "/gen",
-      "destination": "/api/gen"
+    "api/gen.py": {
+      "memory": 1024,
+      "maxDuration": 60,
+      "includeFiles": "bot.py"
     }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/api/index" },
+    { "source": "/gen", "destination": "/api/gen" }
   ]
 }
