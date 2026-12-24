@@ -1,19 +1,13 @@
 {
   "version": 2,
-  "functions": {
-    "api/index.py": {
-      "runtime": "python3.11",
-      "memory": 1024,
-      "maxDuration": 30
-    },
-    "api/gen.py": {
-      "runtime": "python3.11",
-      "memory": 1024,
-      "maxDuration": 60
-    }
-  },
   "rewrites": [
-    { "source": "/", "destination": "/api/index" },
-    { "source": "/gen", "destination": "/api/gen" }
+    {
+      "source": "/",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/gen",
+      "destination": "/api/gen"
+    }
   ]
 }
