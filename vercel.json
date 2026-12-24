@@ -3,16 +3,14 @@
   "functions": {
     "api/index.py": {
       "memory": 1024,
-      "maxDuration": 30
-    },
-    "api/gen.py": {
-      "memory": 1024,
       "maxDuration": 60,
       "includeFiles": "bot.py"
     }
   },
   "rewrites": [
-    { "source": "/", "destination": "/api/index" },
-    { "source": "/gen", "destination": "/api/gen" }
+    { "source": "/gen", "destination": "/api/index/gen" },
+    { "source": "/gen/(.*)", "destination": "/api/index/gen" },
+    { "source": "/api/gen", "destination": "/api/index/gen" },
+    { "source": "/(.*)", "destination": "/api/index" }
   ]
 }
