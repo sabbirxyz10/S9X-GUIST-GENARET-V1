@@ -3,16 +3,15 @@ import sys
 import json
 import re
 import random
-from urllib.parse import urlparse, parse_qs
 from flask import Flask, request, Response
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from bot import AccountGenerator, REGION_LIST, SUPER_DIGITS
 
 app = Flask(__name__)
 
-# Default developer name (small-caps style + random superscript digits)
 DEFAULT_NAME_BASE = "Sᴀʙʙɪʀ"
 
 
@@ -24,7 +23,7 @@ def generate_default_name() -> str:
 
 def parse_query(qs: dict):
     """
-    Flexible query parsing.
+    qs: {key: [values...]}
     Supports:
       ?BD=count5
       ?region=BD&count=10
@@ -42,7 +41,6 @@ def parse_query(qs: dict):
         key_up = key.upper()
         val_low = str(value).lower()
 
-        # ---- Region as key (?BD=count5) ----
         if key_up in REGION_LIST:
             region = key_up
             m = re.search(r"count[=\s]*(\d+)", val_low)
@@ -50,7 +48,6 @@ def parse_query(qs: dict):
                 count = int(m.group(1))
             continue
 
-        # ---- Explicit count ----
         if key.lower() in ("count", "num", "n", "total"):
             try:
                 count = int(value)
@@ -58,13 +55,11 @@ def parse_query(qs: dict):
             except Exception:
                 pass
 
-        # ---- Explicit region ----
         if key.lower() in ("region", "reg", "country"):
             if value.upper() in REGION_LIST:
                 region = value.upper()
             continue
 
-        # ---- Prefix / Name params ----
         if key.lower() in ("prefix", "name", "nickname", "prefixname"):
             prefix = value
             continue
@@ -72,22 +67,18 @@ def parse_query(qs: dict):
             prefix = value
             continue
 
-        # ---- Value contains count<N> (?BD=count5 style but generic) ----
         m = re.match(r"^(?:count|num|c)[=\s]*(\d+)$", val_low)
         if m:
             count = int(m.group(1))
             continue
 
-    # Safety clamp
     count = max(1, min(int(count), 100))
     return count, region, prefix
 
 
-@app.route("/gen")
-@app.route("/api/gen")
-def gen():
+def _do_gen():
     try:
-        qs = parse_qs(urlparse(request.url).query, keep_blank_values=True)
+        qs = {k: request.args.getlist(k) for k in request.args.keys()}
         count, region, prefix = parse_query(qs)
 
         if not prefix:
@@ -132,6 +123,20 @@ def gen():
         resp.headers["Access-Control-Allow-Origin"] = "*"
         resp.headers["X-Error"] = str(e)[:200]
         return resp
+
+
+@app.route("/gen", methods=["GET", "POST", "OPTIONS"])
+@app.route("/api/gen", methods=["GET", "POST", "OPTIONS"])
+@app.route("/", defaults={"path": ""}, methods=["GET", "POST", "OPTIONS"])
+@app.route("/<path:path>", methods=["GET", "POST", "OPTIONS"])
+def gen_entry(path=""):
+    if request.method == "OPTIONS":
+        r = Response("", status=204)
+        r.headers["Access-Control-Allow-Origin"] = "*"
+        r.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        r.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        return r
+    return _do_gen()
 
 
 @app.after_request
