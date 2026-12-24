@@ -2,8 +2,6 @@ import os
 import sys
 from flask import Flask, Response
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 app = Flask(__name__)
 
 HTML = """<!DOCTYPE html>
@@ -105,9 +103,7 @@ HTML = """<!DOCTYPE html>
     overflow-x: auto;
   }
   .label { color: #7a7a8c; font-size: .82em; margin-top: 12px; letter-spacing: .5px; text-transform: uppercase; }
-  .regions {
-    display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
-  }
+  .regions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .regions span {
     background: rgba(0, 212, 255, .1);
     color: #00d4ff;
@@ -118,9 +114,7 @@ HTML = """<!DOCTYPE html>
     font-family: 'Courier New', monospace;
     font-weight: 600;
   }
-  .footer {
-    text-align: center; color: #55556a; margin-top: 34px; font-size: .82em;
-  }
+  .footer { text-align: center; color: #55556a; margin-top: 34px; font-size: .82em; }
   .footer b { color: #00ff88; }
 </style>
 </head>
@@ -182,7 +176,7 @@ HTML = """<!DOCTYPE html>
 </html>"""
 
 
-@app.route("/")
-@app.route("/api/index")
-def index():
+@app.route("/", defaults={"path": ""}, methods=["GET"])
+@app.route("/<path:path>", methods=["GET"])
+def index(path=""):
     return Response(HTML, mimetype="text/html; charset=utf-8")
