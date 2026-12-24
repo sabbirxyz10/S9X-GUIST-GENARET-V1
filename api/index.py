@@ -1,8 +1,22 @@
 import os
 import sys
-from flask import Flask, Response
+import json
+import re
+import random
+from flask import Flask, request, Response
+
+# Root path যোগ করা যাতে bot.py ইমপোর্ট হয়
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from bot import AccountGenerator, REGION_LIST, SUPER_DIGITS
 
 app = Flask(__name__)
+
+DEFAULT_NAME_BASE = "Sᴀʙʙɪʀ"
 
 HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -137,16 +151,16 @@ HTML = """<!DOCTYPE html>
     <h2>📡 API USAGE</h2>
 
     <div class="label">➤ Basic (region + count)</div>
-    <div class="endpoint">/gen?region=BD&amp;count=5</div>
+    <div class="endpoint">/gen?region=BD&amp;count=1</div>
 
     <div class="label">➤ Shorthand (region=count)</div>
-    <div class="endpoint">/gen?BD=count5</div>
+    <div class="endpoint">/gen?BD=count1</div>
 
     <div class="label">➤ Custom prefix + count + region</div>
-    <div class="endpoint">/gen?prefix=ANAMUL&amp;count=50&amp;region=BD</div>
+    <div class="endpoint">/gen?prefix=ANAMUL&amp;count=1&amp;region=BD</div>
 
     <div class="label">➤ No prefix (default developer name)</div>
-    <div class="endpoint">/gen?IND=count3</div>
+    <div class="endpoint">/gen?IND=count1</div>
 
     <div class="label">➤ Supported Regions</div>
     <div class="regions">
@@ -176,7 +190,129 @@ HTML = """<!DOCTYPE html>
 </html>"""
 
 
-@app.route("/", defaults={"path": ""}, methods=["GET"])
-@app.route("/<path:path>", methods=["GET"])
-def index(path=""):
+def generate_default_name() -> str:
+    num_digits = random.randint(3, 6)
+    sup = "".join(random.choices(SUPER_DIGITS, k=num_digits))
+    return DEFAULT_NAME_BASE + sup
+
+
+def parse_query(qs: dict):
+    count = 1
+    region = "BD"
+    prefix = None
+
+    for key, values in qs.items():
+        value = values[0] if values else ""
+        key_up = key.upper()
+        val_low = str(value).lower()
+
+        if key_up in REGION_LIST:
+            region = key_up
+            m = re.search(r"count[=\s]*(\d+)", val_low)
+            if m:
+                count = int(m.group(1))
+            continue
+
+        if key.lower() in ("count", "num", "n", "total"):
+            try:
+                count = int(value)
+                continue
+            except Exception:
+                pass
+
+        if key.lower() in ("region", "reg", "country"):
+            if value.upper() in REGION_LIST:
+                region = value.upper()
+            continue
+
+        if key.lower() in ("prefix", "name", "nickname", "prefixname"):
+            prefix = value
+            continue
+        if "[name]" in key.lower() or "[prefix]" in key.lower():
+            prefix = value
+            continue
+
+        m = re.match(r"^(?:count|num|c)[=\s]*(\d+)$", val_low)
+        if m:
+            count = int(m.group(1))
+            continue
+
+    count = max(1, min(int(count), 100))
+    return count, region, prefix
+
+
+def _do_gen():
+    try:
+        qs = {k: request.args.getlist(k) for k in request.args.keys()}
+        count, region, prefix = parse_query(qs)
+
+        if not prefix:
+            prefix = generate_default_name()
+
+        results = AccountGenerator.generate_batch(
+            count=count,
+            region=region,
+            prefix=prefix,
+            active_mode=True,
+            max_workers=min(count, 50),
+        )
+
+        output = []
+        for acc in results:
+            output.append({
+                "uid":          acc.get("uid", ""),
+                "password":     acc.get("password", ""),
+                "account_id":   acc.get("account_id", ""),
+                "Account_name": acc.get("Account_name", ""),
+                "created":      acc.get("created", ""),
+                "region":       acc.get("region", ""),
+                "access_token": acc.get("access_token", ""),
+                "status":       acc.get("status", ""),
+                "jwt_token":    acc.get("jwt_token", ""),
+            })
+
+        resp = Response(
+            json.dumps(output, indent=2, ensure_ascii=False),
+            mimetype="application/json; charset=utf-8",
+            status=200,
+        )
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp
+
+    except Exception as e:
+        resp = Response(
+            json.dumps([], indent=2),
+            mimetype="application/json; charset=utf-8",
+            status=200,
+        )
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["X-Error"] = str(e)[:200]
+        return resp
+
+
+@app.route("/", defaults={"path": ""}, methods=["GET", "POST", "OPTIONS"])
+@app.route("/<path:path>", methods=["GET", "POST", "OPTIONS"])
+def router(path=""):
+    if request.method == "OPTIONS":
+        r = Response("", status=204)
+        r.headers["Access-Control-Allow-Origin"] = "*"
+        r.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        r.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        return r
+
+    req_path = (request.path or "").lower()
+    sub_path = (path or "").lower()
+
+    # /gen বা query parameter থাকলে generator চালাবে, নাহলে মেইন পেজ
+    if "gen" in req_path or "gen" in sub_path or len(request.args) > 0:
+        return _do_gen()
+
     return Response(HTML, mimetype="text/html; charset=utf-8")
+
+
+@app.after_request
+def _cors(resp):
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    return resp
